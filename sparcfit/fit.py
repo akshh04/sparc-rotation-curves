@@ -232,4 +232,4 @@ def compare(results: dict[str, FitResult], criterion: str = "bic") -> list[tuple
     """Models sorted best-first, with Delta(criterion) relative to the best."""
     vals = {k: getattr(r, criterion) for k, r in results.items()}
     best = min(vals.values())
-    return sorted(((k, v - best) for k, v in vals.items()), key=lambda kv: kv[1])
+    return sorted(((k, float(v - best)) for k, v in vals.items()), key=lambda kv: kv[1])

@@ -22,7 +22,9 @@ SPARC_URL = "https://astroweb.case.edu/SPARC/"
 ROTMOD_ZIP = "Rotmod_LTG.zip"
 TABLE_FILE = "SPARC_Lelli2016c.mrt"
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# Paths are relative to the folder you run from (the repo root in normal use),
+# so an installed copy does not write into site-packages.
+PROJECT_ROOT = Path.cwd()
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
 
 
