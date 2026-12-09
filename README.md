@@ -1,6 +1,9 @@
 # sparcfit: dark-matter halos vs. real galaxy rotation curves
 
-**[▶ Live results site](https://akshh04.github.io/sparc-rotation-curves/)**: browse all 149 galaxy fits, sort and filter, and download the results.
+**Live site: [akshh04.github.io/sparc-rotation-curves](https://akshh04.github.io/sparc-rotation-curves/)**
+
+Browse all 149 galaxy fits there: velocity maps, interactive rotation curves, the cusp-vs-core
+comparison, and downloadable results.
 
 Fit four dark-matter halo models to the rotation curves of the **SPARC** galaxy sample
 (Lelli, McGaugh & Schombert 2016) and compare them galaxy by galaxy with AIC/BIC.
@@ -119,10 +122,13 @@ The tests cover four things:
 
 ## Hosting the results site
 
-`docs/` is a self-contained static site, with no build step. To serve it with GitHub Pages:
-**Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder `/docs`**.
-It will appear at `https://<user>.github.io/<repo>/`. Any static host works too
-(Netlify, Cloudflare Pages, or `python -m http.server --directory docs`).
+The site is published with GitHub Pages from the `docs/` folder on `main`:
+**<https://akshh04.github.io/sparc-rotation-curves/>**. It updates on every push.
+
+`docs/` is a self-contained static site with no build step. After `python -m sparcfit batch`,
+commit and push `docs/` to update it. To preview locally, run
+`python -m http.server --directory docs`. Any other static host (Netlify, Cloudflare Pages) works too.
+In a fork, enable Pages under **Settings → Pages → Deploy from a branch → `main`, `/docs`**.
 
 ## Layout
 
