@@ -1,0 +1,12 @@
+# SPARC data are downloaded with `python -m sparcfit fetch`, not committed
+data/
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+.claude/
+*.png
+!docs/**/*.png
