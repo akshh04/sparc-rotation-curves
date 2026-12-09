@@ -132,7 +132,8 @@ sparcfit/
   models.py   halo profiles: V²(r), enclosed masses, densities
   fit.py      least-squares fitting, Υ prior, AIC/BIC comparison
   plot.py     per-galaxy figures and the cusp-vs-core histogram
-  site.py     static HTML/CSV/JSON results
+  site.py     builds the results site data + CSV/JSON downloads
+  web/        the site's page, styles and interactive charts (copied into docs/)
   cli.py      `python -m sparcfit ...`
 tests/        pytest suite
 docs/         generated results site (GitHub Pages)

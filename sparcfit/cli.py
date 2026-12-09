@@ -90,8 +90,8 @@ def cmd_fit(args):
 
 def cmd_batch(args):
     _require_data(args.data)
-    from .plot import plot_cusp_core, plot_galaxy
-    from .site import write_outputs
+    from .plot import plot_galaxy
+    from .site import galaxy_curves, write_outputs
 
     sample = data.select_sample(args.data, max_quality=args.max_quality, min_inclination=args.min_inclination)
     if args.limit:
@@ -117,14 +117,13 @@ def cmd_batch(args):
                 "best": best,
                 "dbic_next": ranking[1][1] if len(ranking) > 1 else None,
                 "models": {k: r.as_dict() for k, r in res.items()},
+                "curves": galaxy_curves(gal, res, best),
             }
         )
         if not args.no_plots:
             plot_galaxy(gal, res, args.out / "plots" / f"{gal.name}.png", best=best)
         print(f"  [{i:3d}/{len(sample)}] {gal.name:12s} best = {MODELS[best].label}", flush=True)
 
-    dbic = np.array([r["models"]["nfw"]["bic"] - r["models"]["burkert"]["bic"] for r in rows])
-    plot_cusp_core(dbic, args.out / "cusp_core.png")
     settings = {"ml": args.ml, "max_quality": args.max_quality, "min_inclination": args.min_inclination}
     write_outputs(rows, args.out, settings)
 

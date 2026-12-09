@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why galaxies spin too fast: dark-matter halos fit to 149 SPARC galaxies</title>
+<meta name="description" content="Four dark-matter halo models fit to the measured rotation curves of 149 galaxies from the SPARC survey, compared galaxy by galaxy.">
+<meta property="og:title" content="Why galaxies spin too fast">
+<meta property="og:description" content="Four dark-matter halo models fit to 149 real galaxy rotation curves. Cored halos win; the cuspy NFW halo mostly doesn't.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#explore">Skip to the galaxy explorer</a>
+
+<header class="top">
+  <a class="wordmark" href="./">sparcfit</a>
+  <nav aria-label="Sections">
+    <a href="#halos">Halo models</a>
+    <a href="#cusp-core">Cusp or core</a>
+    <a href="#explore">Explore</a>
+    <a href="https://github.com/akshh04/sparc-rotation-curves">Code on GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-text">
+      <h1 id="hero-title">Galaxies spin too fast for the matter we can see.</h1>
+      <p class="lede">The stars and gas in a disk galaxy can't supply enough gravity to hold its outer
+        parts in orbit. The usual answer is a halo of dark matter, but what shape is it? I fit four
+        candidate halo shapes to the measured rotation of <span data-fill="n-gal">149</span> galaxies
+        from the SPARC survey and let the data pick.</p>
+      <p class="finding" id="finding">Halos with a flat, cored centre fit best in most galaxies.
+        The cuspy halo that dark-matter-only simulations predict wins in far fewer.</p>
+      <div class="actions">
+        <a class="btn primary" href="#explore">Explore all galaxies</a>
+        <a class="btn" href="https://github.com/akshh04/sparc-rotation-curves">Read the code</a>
+      </div>
+    </div>
+
+    <figure class="hero-map">
+      <div class="map-frame">
+        <canvas id="hero-field" role="img" aria-label="Velocity map of a disk galaxy: the left half of the tilted disk is blue (approaching), the right half red (receding)."></canvas>
+        <span class="side left">approaching</span>
+        <span class="side right">receding</span>
+      </div>
+      <div class="colorbar">
+        <canvas id="hero-bar" aria-hidden="true"></canvas>
+        <div class="bar-ticks"><span id="hb-min"></span><span>0 km/s</span><span id="hb-max"></span></div>
+      </div>
+      <figcaption id="hero-caption">
+        A disk galaxy as a radio telescope would map it: speed toward or away from us across its tilted disk.
+      </figcaption>
+    </figure>
+  </section>
+
+  <section id="halos" class="band" aria-labelledby="halos-title">
+    <div class="section-head">
+      <h2 id="halos-title">Four shapes for the halo</h2>
+      <p>Each model is a different guess at how dark-matter density rises toward a galaxy's centre.
+        The plots show density against radius on log scales; the steeper the curve on the left, the
+        sharper the central cusp. Each halo sits on top of the galaxy's own gas, disk and bulge.</p>
+    </div>
+    <div class="shapes" id="shapes"></div>
+    <div><p class="note">Win counts use the Bayesian Information Criterion, which charges every extra free
+      parameter, so Einasto's third parameter has to earn its keep.</p></div>
+  </section>
+
+  <section id="cusp-core" aria-labelledby="cc-title">
+    <div class="section-head">
+      <h2 id="cc-title">Cusp or core?</h2>
+      <p>The direct test: for every galaxy, how much better does the cored Burkert halo fit than the
+        cuspy NFW halo? Bars to the right favour the core. A difference above 6 counts as strong
+        evidence.</p>
+    </div>
+    <div class="cc-wrap">
+      <div class="cc-chart" id="cc-chart"></div>
+      <dl class="cc-tally" id="cc-tally"></dl>
+    </div>
+  </section>
+
+  <section id="explore" class="band" aria-labelledby="ex-title">
+    <div class="section-head">
+      <h2 id="ex-title">Explore every galaxy</h2>
+      <p>Pick a galaxy to see its velocity map, measured rotation curve and all four fits.
+        Hover the chart for values at each radius. Links such as <a href="#NGC2403">#NGC2403</a>
+        open a galaxy directly.</p>
+    </div>
+
+    <div class="explorer">
+      <div class="list">
+        <div class="filters">
+          <label class="search"><span class="sr">Filter galaxies</span>
+            <input type="search" id="q" placeholder="Search by name or Hubble type" autocomplete="off"></label>
+          <label><span class="sr">Best-fitting model</span>
+            <select id="bestf"><option value="">Any best fit</option></select></label>
+        </div>
+        <div class="tablewrap">
+          <table id="tbl">
+            <caption class="sr">Fit quality for each galaxy. Select a row to open it.</caption>
+            <thead></thead><tbody></tbody>
+          </table>
+        </div>
+        <p class="count" id="count" aria-live="polite"></p>
+      </div>
+
+      <article class="detail" id="detail" aria-live="polite"></article>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div>
+    <p><b>Data.</b> F. Lelli, S. S. McGaugh &amp; J. M. Schombert (2016), SPARC: mass models for 175 disk
+      galaxies with Spitzer photometry and accurate rotation curves, AJ 152, 157,
+      <a href="https://doi.org/10.3847/0004-6256/152/6/157">doi:10.3847/0004-6256/152/6/157</a>.
+      Sample: SPARC quality 1–2 and inclination of at least 30°.</p>
+    <p><b>Method.</b> Least-squares fits with stellar mass-to-light ratios allowed to vary within
+      0.1 dex of 0.5 (disk) and 0.7 (bulge). Download the fits as <a href="results.csv">CSV</a> or
+      <a href="results.json">JSON</a>.</p>
+  </div>
+  <p class="by">Made by <a href="https://github.com/akshh04">akshh04</a>.
+    Source on <a href="https://github.com/akshh04/sparc-rotation-curves">GitHub</a>.</p>
+</footer>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<noscript><p class="nojs">This page draws its charts with JavaScript. The fits are also available as
+  <a href="results.csv">CSV</a>.</p></noscript>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

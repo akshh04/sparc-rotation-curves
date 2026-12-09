@@ -20,6 +20,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 packages = ["sparcfit"]
 
+[tool.setuptools.package-data]
+sparcfit = ["web/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
