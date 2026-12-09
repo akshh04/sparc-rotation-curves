@@ -1,8 +1,14 @@
 # sparcfit: dark-matter halos vs. real galaxy rotation curves
 
+**[▶ Live results site](https://akshh04.github.io/sparc-rotation-curves/)**: browse all 149 galaxy fits, sort and filter, and download the results.
+
 Fit four dark-matter halo models to the rotation curves of the **SPARC** galaxy sample
 (Lelli, McGaugh & Schombert 2016) and compare them galaxy by galaxy with AIC/BIC.
-A static results site (in `docs/`) lets you browse every fit.
+
+[![Rotation curve of the dwarf galaxy DDO 154 with four halo-model fits: the cuspy NFW halo overshoots the inner points while the cored models follow them](docs/plots/DDO154.png)](https://akshh04.github.io/sparc-rotation-curves/#DDO154)
+
+*DDO 154: the cuspy NFW halo (orange) overshoots the inner rotation curve, and cored halos fit it well.
+Click the image to open it on the site.*
 
 | Model | Density profile | Inner slope | Free halo params |
 |---|---|---|---|
