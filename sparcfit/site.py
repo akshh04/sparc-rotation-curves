@@ -103,6 +103,7 @@ def write_outputs(rows: list[dict], out_dir: Path, settings: dict):
 def _model_info():
     return {
         k: {"label": m.label, "color": m.color, "params": list(m.params), "units": list(m.units),
+            "log": list(m.log), "lower": list(m.lower), "upper": list(m.upper),
             "description": m.description}
         for k, m in MODELS.items()
     }

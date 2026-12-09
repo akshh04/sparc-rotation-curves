@@ -16,13 +16,17 @@
 <a class="skip" href="#explore">Skip to the galaxy explorer</a>
 
 <header class="top">
-  <a class="wordmark" href="./">sparcfit</a>
-  <nav aria-label="Sections">
-    <a href="#halos">Halo models</a>
-    <a href="#cusp-core">Cusp or core</a>
-    <a href="#explore">Explore</a>
-    <a href="https://github.com/akshh04/sparc-rotation-curves">Code on GitHub</a>
-  </nav>
+  <div class="top-in">
+    <a class="wordmark" href="./">sparcfit</a>
+    <nav aria-label="Sections">
+      <a href="#halos">Halo models</a>
+      <a href="#cusp-core">Cusp or core</a>
+      <a href="#rar">One relation</a>
+      <a href="#params">Fit parameters</a>
+      <a href="#explore">Explore</a>
+      <a class="gh" href="https://github.com/akshh04/sparc-rotation-curves">GitHub</a>
+    </nav>
+  </div>
 </header>
 
 <main>
@@ -39,6 +43,7 @@
         <a class="btn primary" href="#explore">Explore all galaxies</a>
         <a class="btn" href="https://github.com/akshh04/sparc-rotation-curves">Read the code</a>
       </div>
+      <dl class="stats" id="stats"></dl>
     </div>
 
     <figure class="hero-map">
@@ -59,6 +64,7 @@
 
   <section id="halos" class="band" aria-labelledby="halos-title">
     <div class="section-head">
+      <p class="eyebrow">01</p>
       <h2 id="halos-title">Four shapes for the halo</h2>
       <p>Each model is a different guess at how dark-matter density rises toward a galaxy's centre.
         The plots show density against radius on log scales; the steeper the curve on the left, the
@@ -71,10 +77,11 @@
 
   <section id="cusp-core" aria-labelledby="cc-title">
     <div class="section-head">
+      <p class="eyebrow">02</p>
       <h2 id="cc-title">Cusp or core?</h2>
       <p>The direct test: for every galaxy, how much better does the cored Burkert halo fit than the
         cuspy NFW halo? Bars to the right favour the core. A difference above 6 counts as strong
-        evidence.</p>
+        evidence. Click a bar or a total to list those galaxies in the explorer.</p>
     </div>
     <div class="cc-wrap">
       <div class="cc-chart" id="cc-chart"></div>
@@ -82,12 +89,54 @@
     </div>
   </section>
 
+  <section id="rar" class="band" aria-labelledby="rar-title">
+    <div class="section-head">
+      <p class="eyebrow">03</p>
+      <h2 id="rar-title">One relation for every galaxy</h2>
+      <p>Turn each measured speed into an acceleration, v²/r, and set it against the acceleration the
+        visible gas and stars alone would produce. Points from all <span data-fill="n-gal">149</span>
+        galaxies fall along a single narrow curve: where gravity from visible matter is strong they agree,
+        and below about 10<sup>−10</sup> m/s² the measured pull runs ahead of it. Whatever the halo is,
+        it tracks the visible matter closely. Hover a point to trace its galaxy; click to open it.</p>
+    </div>
+    <div class="cc-wrap">
+      <div class="rar-chart" id="rar-chart"></div>
+      <div class="rar-side">
+        <dl class="cc-tally" id="rar-tally"></dl>
+        <p class="note small">The visible-matter acceleration uses each galaxy's best-fit stellar
+          mass-to-light ratio. The curve is the fitting function of McGaugh, Lelli &amp; Schombert (2016)
+          with g<sub>†</sub> = 1.2×10<sup>−10</sup> m/s²; it is drawn for reference, not fit here.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="params" aria-labelledby="params-title">
+    <div class="section-head">
+      <p class="eyebrow">04</p>
+      <h2 id="params-title">What the fitted halos look like</h2>
+      <p>A good fit is not the same as a plausible halo. Simulations of cold dark matter predict NFW
+        concentrations of roughly 5 to 15 for galaxies like these, and Einasto shapes with α near 0.17.
+        The fits often land somewhere else.</p>
+    </div>
+    <div class="pgrid">
+      <figure class="pfig">
+        <figcaption><b>NFW concentration against halo speed.</b> <span id="nfw-cap"></span></figcaption>
+        <div class="chart" id="nfw-chart"></div>
+      </figure>
+      <figure class="pfig">
+        <figcaption><b>Einasto shape parameter α.</b> <span id="ein-cap"></span></figcaption>
+        <div class="chart" id="ein-chart"></div>
+      </figure>
+    </div>
+  </section>
+
   <section id="explore" class="band" aria-labelledby="ex-title">
     <div class="section-head">
+      <p class="eyebrow">05</p>
       <h2 id="ex-title">Explore every galaxy</h2>
       <p>Pick a galaxy to see its velocity map, measured rotation curve and all four fits.
         Hover the chart for values at each radius. Links such as <a href="#NGC2403">#NGC2403</a>
-        open a galaxy directly.</p>
+        open a galaxy directly, and the <kbd>←</kbd> <kbd>→</kbd> keys step through the list.</p>
     </div>
 
     <div class="explorer">
@@ -97,7 +146,10 @@
             <input type="search" id="q" placeholder="Search by name or Hubble type" autocomplete="off"></label>
           <label><span class="sr">Best-fitting model</span>
             <select id="bestf"><option value="">Any best fit</option></select></label>
+          <label><span class="sr">Galaxy type</span>
+            <select id="typef"><option value="">Any type</option></select></label>
         </div>
+        <div class="chips" id="chips" aria-live="polite"></div>
         <div class="tablewrap">
           <table id="tbl">
             <caption class="sr">Fit quality for each galaxy. Select a row to open it.</caption>
@@ -130,6 +182,7 @@
 <noscript><p class="nojs">This page draws its charts with JavaScript. The fits are also available as
   <a href="results.csv">CSV</a>.</p></noscript>
 <script src="assets/data.js"></script>
+<div class="toast" id="toast" role="status" hidden></div>
 <script src="assets/app.js"></script>
 </body>
 </html>

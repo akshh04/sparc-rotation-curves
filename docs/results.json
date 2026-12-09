@@ -16,6 +16,18 @@
     "Msun/kpc^3",
     "kpc"
    ],
+   "log": [
+    true,
+    true
+   ],
+   "lower": [
+    10000.0,
+    0.01
+   ],
+   "upper": [
+    100000000000.0,
+    200.0
+   ],
    "description": "Cored sphere, rho = rho0 / (1 + (r/rc)^2)"
   },
   "nfw": {
@@ -29,6 +41,18 @@
     "km/s",
     ""
    ],
+   "log": [
+    true,
+    true
+   ],
+   "lower": [
+    10.0,
+    1.0
+   ],
+   "upper": [
+    500.0,
+    100.0
+   ],
    "description": "Cuspy LCDM halo, rho ~ r^-1 inside, r^-3 outside"
   },
   "burkert": {
@@ -41,6 +65,18 @@
    "units": [
     "Msun/kpc^3",
     "kpc"
+   ],
+   "log": [
+    true,
+    true
+   ],
+   "lower": [
+    10000.0,
+    0.01
+   ],
+   "upper": [
+    100000000000.0,
+    200.0
    ],
    "description": "Cored halo with NFW-like r^-3 outskirts"
   },
@@ -56,6 +92,21 @@
     "Msun/kpc^3",
     "kpc",
     ""
+   ],
+   "log": [
+    true,
+    true,
+    false
+   ],
+   "lower": [
+    1000.0,
+    0.1,
+    0.05
+   ],
+   "upper": [
+    100000000000.0,
+    500.0,
+    2.0
    ],
    "description": "Log-slope varies as r^alpha; cusp or core set by alpha"
   }

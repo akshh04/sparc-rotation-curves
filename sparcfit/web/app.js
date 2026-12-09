@@ -120,7 +120,29 @@
       }
     }
     octx.putImageData(img, 0, 0);
-    return { canvas, off, a, b, cx, cy, vmax, dpr, W, H };
+    const f = { canvas, off, a, b, cx, cy, vmax, dpr, W, H, vr, rmax, sini, g };
+    canvas._field = f;
+    return f;
+  }
+
+  // Hovering a velocity map reads out the line-of-sight speed and the radius in the disk plane.
+  function bindFieldHover(canvas) {
+    const move = (e) => {
+      const f = canvas._field; if (!f) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * f.W, y = ((e.clientY - rect.top) / rect.height) * f.H;
+      const dx = (x - f.cx) / f.a, dy = (y - f.cy) / f.b, q = dx * dx + dy * dy;
+      if (q > 1) { canvas.style.cursor = ""; return hideTip(); }
+      const rn = Math.sqrt(q), c = rn > 1e-9 ? dx / rn : 0, R = rn * f.rmax;
+      const vlos = f.vr(R) * f.sini * c;
+      const dir = Math.abs(vlos) < 1 ? "" : vlos < 0 ? " (toward us)" : " (away from us)";
+      canvas.style.cursor = "crosshair";
+      showTip(`<b>${vlos < 0 ? "−" : "+"}${Math.abs(vlos).toFixed(0)} km/s</b>${dir}
+        <div class="row"><span>Radius in the disk</span><span>${R.toFixed(1)} kpc</span></div>
+        <div class="row"><span>Rotation speed there</span><span>${f.vr(R).toFixed(0)} km/s</span></div>`, e.clientX, e.clientY);
+    };
+    canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointerleave", hideTip);
   }
 
   function paintField(f, frac = 1) {
@@ -169,6 +191,7 @@
       `and run straight out to the edge, where it stays flat. <a href="#${esc(g.name)}">Open this galaxy</a>`;
     let f = renderField(canvas, g);
     if (!f) return;
+    bindFieldHover(canvas);
     drawColorbar($("#hero-bar"));
     const v = Math.round(f.vmax);
     $("#hb-min").textContent = `−${v} km/s`;
@@ -197,8 +220,13 @@
   G.forEach((g) => wins[g.best]++);
   const N = G.length;
 
+  const NPTS = G.reduce((t, g) => t + g.obs.r.length, 0);
+  const fmtInt = (n) => n.toLocaleString("en-US");
+
   function fillSummary() {
     document.querySelectorAll('[data-fill="n-gal"]').forEach((el) => { el.textContent = N; });
+    $("#stats").innerHTML = [[fmtInt(N), "galaxies"], [fmtInt(NPTS), "measured speeds"], [KEYS.length, "halo models"],
+      [fmtInt(N * KEYS.length), "fits compared"]].map(([v, t]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("");
     const cored = (wins.iso || 0) + (wins.burkert || 0);
     $("#finding").innerHTML =
       `Halos with a flat, cored centre give the best fit in <b>${cored} of ${N}</b> galaxies. ` +
@@ -254,8 +282,16 @@
         <div class="wins"><strong>${wins[k]}</strong><span>galaxies fit best</span></div>
         <div class="winbar" aria-hidden="true"><div style="width:${((100 * wins[k]) / maxW).toFixed(1)}%;background:${M[k].color}"></div></div>
         <p class="chi">Median reduced χ² across all ${N}: ${num(chi)}</p>
+        <button type="button" class="linkbtn" data-k="${k}">List these ${wins[k]} galaxies →</button>
       </div>`;
     }).join("");
+    $("#shapes").addEventListener("click", (e) => {
+      const b = e.target.closest(".linkbtn"); if (!b) return;
+      setExtra(null);
+      clearFilters();
+      $("#bestf").value = b.dataset.k;
+      goExplore();
+    });
   }
 
   // ------------------------------------------------------------------
@@ -304,13 +340,284 @@
       const names = b.items.map((it) => it.name);
       const shown = names.slice(0, 8).join(", ") + (names.length > 8 ? `, and ${names.length - 8} more` : "");
       const range = `${b.a < 0 ? "−" + -b.a : b.a} to ${b.b < 0 ? "−" + -b.b : b.b}`;
-      showTip(`<b>ΔBIC ${range}</b><br>${names.length} galax${names.length === 1 ? "y" : "ies"}${names.length ? `<br>${esc(shown)}` : ""}`, e.clientX, e.clientY);
+      showTip(`<b>ΔBIC ${range}</b><br>${names.length} galax${names.length === 1 ? "y" : "ies"}${names.length ? `<br>${esc(shown)}<br><span class="hint">Click to list them</span>` : ""}`, e.clientX, e.clientY);
+      svg.style.cursor = names.length ? "pointer" : "";
     });
     svg.addEventListener("pointerleave", hideTip);
-    $("#cc-tally").innerHTML = `
-      <div style="--c:${M.burkert.color}"><dt>Strongly favour a core</dt><dd>${core}</dd></div>
-      <div style="--c:${M.nfw.color}"><dt>Strongly favour a cusp</dt><dd>${cusp}</dd></div>
-      <div style="--c:#b8c0cc"><dt>No clear preference</dt><dd>${N - core - cusp}</dd></div>`;
+    svg.addEventListener("click", (e) => {
+      const t = e.target.closest(".hit"); if (!t) return;
+      const b = bins[+t.dataset.i]; if (!b.items.length) return;
+      const range = `${b.a < 0 ? "−" + -b.a : b.a} to ${b.b < 0 ? "−" + -b.b : b.b}`;
+      hideTip();
+      setExtra({ label: `ΔBIC(NFW − Burkert) ${range}`, names: b.items.map((it) => it.name) });
+      goExplore();
+    });
+    const groups = {
+      core: ["Strongly favour a core", M.burkert.color, items.filter((i) => i.d > 6)],
+      cusp: ["Strongly favour a cusp", M.nfw.color, items.filter((i) => i.d < -6)],
+      none: ["No clear preference", "#b8c0cc", items.filter((i) => Math.abs(i.d) <= 6)],
+    };
+    $("#cc-tally").innerHTML = Object.entries(groups).map(([k, [t, c, list]]) =>
+      `<div style="--c:${c}"><dt>${t}</dt><dd><button type="button" class="tally-btn" data-g="${k}" aria-label="${t}: ${list.length} galaxies. List them in the explorer">${list.length}<span aria-hidden="true">→</span></button></dd></div>`).join("");
+    $("#cc-tally").addEventListener("click", (e) => {
+      const b = e.target.closest(".tally-btn"); if (!b) return;
+      const [t, , list] = groups[b.dataset.g];
+      setExtra({ label: t, names: list.map((i) => i.name) });
+      goExplore();
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Shared helpers for the population charts
+  // ------------------------------------------------------------------
+  const pow10 = (e) => `10<tspan dy="-6" font-size="9">${e < 0 ? "−" + -e : e}</tspan>`;
+
+  // Find the nearest point (in viewBox units) to a pointer, within a radius.
+  function nearest(pts, p, maxD) {
+    let best = null, bd = maxD * maxD;
+    for (const q of pts) {
+      const d = (q.px - p.x) ** 2 + (q.py - p.y) ** 2;
+      if (d < bd) { bd = d; best = q; }
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------------
+  // Radial acceleration relation
+  // ------------------------------------------------------------------
+  const ACC = 1e6 / 3.0857e19; // (km/s)^2 / kpc  ->  m/s^2
+  const GDAG = 1.2e-10;
+  const rarCurve = (gb) => gb / (1 - Math.exp(-Math.sqrt(gb / GDAG)));
+  let rar = null;
+
+  function rarChart() {
+    const pts = [];
+    G.forEach((g, gi) => {
+      const o = g.obs;
+      o.r.forEach((r, i) => {
+        const v = o.v[i], vb = g.bar.total[i];
+        if (!(isNum(r) && isNum(v) && isNum(vb)) || r <= 0 || v <= 0 || vb <= 0) return;
+        pts.push({ gi, i, x: Math.log10((vb * vb * ACC) / r), y: Math.log10((v * v * ACC) / r) });
+      });
+    });
+    // Axis range from the 0.5th to 99.5th percentiles, so a few stray points don't shrink the cloud.
+    const all = pts.flatMap((p) => [p.x, p.y]).sort((a, b) => a - b);
+    const pct = (q) => all[Math.min(all.length - 1, Math.floor(q * all.length))];
+    const lo = Math.floor(pct(0.005) * 2) / 2, hi = Math.ceil(pct(0.995) * 2) / 2;
+    const full = pts.slice(), nAll = pts.length;
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const p = pts[i];
+      if (p.x < lo || p.x > hi || p.y < lo || p.y > hi) pts.splice(i, 1);
+    }
+    const W = 620, H = 500, m = { l: 58, r: 14, t: 14, b: 50 };
+    const sx = (v) => m.l + ((v - lo) / (hi - lo)) * (W - m.l - m.r);
+    const sy = (v) => H - m.b - ((v - lo) / (hi - lo)) * (H - m.t - m.b);
+    pts.forEach((p) => { p.px = sx(p.x); p.py = sy(p.y); });
+
+    let s = "";
+    for (let e = Math.ceil(lo); e <= hi; e++) {
+      s += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(e)}" y2="${sy(e)}" stroke="#e8ecf1"/>`;
+      s += `<line y1="${m.t}" y2="${H - m.b}" x1="${sx(e)}" x2="${sx(e)}" stroke="#e8ecf1"/>`;
+      s += `<text x="${m.l - 8}" y="${sy(e) + 4}" text-anchor="end" font-size="12" fill="#7a8498">${pow10(e)}</text>`;
+      s += `<text x="${sx(e)}" y="${H - m.b + 20}" text-anchor="middle" font-size="12" fill="#7a8498">${pow10(e)}</text>`;
+    }
+    s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle" font-size="12.5" fill="#4f5b70">Acceleration from visible matter, g<tspan dy="3" font-size="9">bar</tspan><tspan dy="-3"> (m/s²)</tspan></text>`;
+    s += `<text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle" font-size="12.5" fill="#4f5b70">Measured acceleration, g<tspan dy="3" font-size="9">obs</tspan><tspan dy="-3"> (m/s²)</tspan></text>`;
+    // 1:1 line: what visible matter alone would give.
+    s += `<line x1="${sx(lo)}" y1="${sy(lo)}" x2="${sx(hi)}" y2="${sy(hi)}" stroke="#4f5b70" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+
+    // Points: one path per galaxy would be lighter, but circles keep hover simple.
+    s += `<g fill="#101b33" fill-opacity="0.2">${pts.map((p) => `<circle cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="2.2"/>`).join("")}</g>`;
+    // McGaugh et al. (2016) fitting function.
+    let c = "";
+    for (let i = 0; i <= 120; i++) {
+      const x = lo + ((hi - lo) * i) / 120, y = Math.log10(rarCurve(10 ** x));
+      if (y > hi) break;
+      c += `${i ? "L" : "M"}${sx(x).toFixed(1)},${sy(y).toFixed(1)}`;
+    }
+    s += `<path d="${c}" fill="none" stroke="#1d4fb3" stroke-width="2.4"/>`;
+    // Legend in the empty upper-left corner.
+    const lx = m.l + 14, ly = m.t + 18;
+    s += `<g font-size="12" fill="#4f5b70">
+      <rect x="${lx - 8}" y="${ly - 14}" width="236" height="74" rx="8" fill="#fff" fill-opacity="0.9" stroke="#e8ecf1"/>
+      <line x1="${lx}" x2="${lx + 24}" y1="${ly - 4}" y2="${ly - 4}" stroke="#1d4fb3" stroke-width="2.4"/>
+      <text x="${lx + 32}" y="${ly}">Reference curve (McGaugh et al.)</text>
+      <line x1="${lx}" x2="${lx + 24}" y1="${ly + 18}" y2="${ly + 18}" stroke="#4f5b70" stroke-width="1.2" stroke-dasharray="5 4"/>
+      <text x="${lx + 32}" y="${ly + 22}">Visible matter only</text>
+      <circle cx="${lx + 12}" cy="${ly + 40}" r="3.6" fill="#9e1f2a" stroke="#fff"/>
+      <text x="${lx + 32}" y="${ly + 44}" class="rar-sel-name">Selected galaxy</text>
+    </g>`;
+    s += `<g class="rar-sel"></g><g class="rar-hov"></g>`;
+    s += `<rect class="hitarea" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
+
+    const el = $("#rar-chart");
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Radial acceleration relation: ${pts.length} measurements from ${N} galaxies fall along one curve that matches visible matter at high acceleration and rises above it at low acceleration">${s}</svg>`;
+    const svg = el.firstElementChild;
+    const byGal = new Map();
+    pts.forEach((p) => { if (!byGal.has(p.gi)) byGal.set(p.gi, []); byGal.get(p.gi).push(p); });
+    const trace = (gi, color) => {
+      const list = byGal.get(gi) || [];
+      return `<path d="${list.map((p, j) => `${j ? "L" : "M"}${p.px.toFixed(1)},${p.py.toFixed(1)}`).join("")}" fill="none" stroke="${color}" stroke-width="1.6" stroke-opacity="0.7"/>` +
+        list.map((p) => `<circle cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="3.6" fill="${color}" stroke="#fff" stroke-width="1"/>`).join("");
+    };
+    rar = {
+      highlight(name) {
+        const gi = G.findIndex((g) => g.name === name);
+        $(".rar-sel", svg).innerHTML = gi >= 0 ? trace(gi, "#9e1f2a") : "";
+        $(".rar-sel-name", svg).textContent = gi >= 0 ? `Selected: ${name}` : "Selected galaxy";
+      },
+    };
+    const hov = $(".rar-hov", svg);
+    const rarMove = (e) => {
+      const p = nearest(pts, svgPoint(svg, e), 14);
+      if (!p) { hov.innerHTML = ""; svg.style.cursor = ""; return hideTip(); }
+      const g = G[p.gi];
+      hov.innerHTML = trace(p.gi, "#1d4fb3");
+      svg.style.cursor = "pointer";
+      showTip(`<b>${esc(g.name)}</b> at r = ${g.obs.r[p.i].toFixed(2)} kpc
+        <div class="row"><span>Measured</span><span>${(10 ** p.y / 1e-10).toFixed(2)}×10<sup>−10</sup></span></div>
+        <div class="row"><span>Visible matter</span><span>${(10 ** p.x / 1e-10).toFixed(2)}×10<sup>−10</sup></span></div>
+        <div style="opacity:.7;margin-top:2px">m/s² · click to open this galaxy</div>`, e.clientX, e.clientY);
+      svg._hover = g.name;
+    };
+    svg.addEventListener("pointermove", rarMove);
+    svg.addEventListener("pointerdown", rarMove);
+    svg.addEventListener("pointerleave", () => { hov.innerHTML = ""; svg._hover = null; hideTip(); });
+    svg.addEventListener("click", () => { if (svg._hover) { hideTip(); openGalaxy(svg._hover); } });
+
+    // Scatter about the reference curve, in dex, over every point (including any left off the axes).
+    const res = full.map((p) => p.y - Math.log10(rarCurve(10 ** p.x)));
+    const mean = res.reduce((a, b) => a + b, 0) / res.length;
+    const rms = Math.sqrt(res.reduce((a, b) => a + (b - mean) ** 2, 0) / res.length);
+    const dmDom = full.filter((p) => p.y - p.x > Math.log10(2)).length;
+    $("#rar-tally").innerHTML = `
+      <div style="--c:#101b33"><dt>Measurements plotted</dt><dd>${fmtInt(pts.length)}</dd>${nAll > pts.length ? `<p class="tally-note">${nAll - pts.length} outside the axes are left out</p>` : ""}</div>
+      <div style="--c:#1d4fb3"><dt>Scatter about the curve</dt><dd>${rms.toFixed(2)} <small>dex</small></dd></div>
+      <div style="--c:#9e1f2a"><dt>Points where dark matter outweighs visible matter (g<sub>obs</sub> &gt; 2 g<sub>bar</sub>)</dt><dd>${Math.round((100 * dmDom) / full.length)}<small>%</small></dd></div>`;
+  }
+
+  // ------------------------------------------------------------------
+  // Fitted halo parameters: NFW concentration and Einasto alpha
+  // ------------------------------------------------------------------
+  function atBound(key, p, v) {
+    const mi = M[key], i = mi.params.indexOf(p);
+    if (!mi.lower || i < 0 || !isNum(v)) return null;
+    const t = (x) => (mi.log[i] ? Math.log10(x) : x);
+    const lo = t(mi.lower[i]), hi = t(mi.upper[i]), q = t(v), tol = 1e-3 * (hi - lo);
+    return q - lo < tol ? "lower" : hi - q < tol ? "upper" : null;
+  }
+
+  function nfwChart() {
+    const W = 520, H = 360, m = { l: 50, r: 14, t: 14, b: 46 };
+    const xlo = 1, xhi = Math.log10(500), ylo = 0, yhi = 2; // log10 V200, log10 c
+    const sx = (v) => m.l + ((Math.log10(v) - xlo) / (xhi - xlo)) * (W - m.l - m.r);
+    const sy = (v) => H - m.b - ((Math.log10(v) - ylo) / (yhi - ylo)) * (H - m.t - m.b);
+    const pts = G.map((g) => {
+      const f = g.fits.nfw, v = f.params.V200, c = f.params.c;
+      return { g, v, c, pin: atBound("nfw", "c", c) || atBound("nfw", "V200", v), px: sx(v), py: sy(c) };
+    }).filter((p) => isNum(p.v) && isNum(p.c));
+    let s = "";
+    s += `<rect x="${m.l}" width="${W - m.l - m.r}" y="${sy(15)}" height="${sy(5) - sy(15)}" fill="#1d4fb3" fill-opacity="0.08"/>`;
+
+    [1, 2, 5, 10, 20, 50, 100].forEach((c) => {
+      s += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(c)}" y2="${sy(c)}" stroke="${c === 1 ? "#c2c9d4" : "#e8ecf1"}"/>`;
+      s += `<text x="${m.l - 8}" y="${sy(c) + 4}" text-anchor="end" font-size="12" fill="#7a8498">${c}</text>`;
+    });
+    [10, 20, 50, 100, 200, 500].forEach((v) => {
+      s += `<text x="${sx(v)}" y="${H - m.b + 18}" text-anchor="middle" font-size="12" fill="#7a8498">${v}</text>`;
+    });
+    s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle" font-size="12.5" fill="#4f5b70">Halo circular speed V<tspan dy="3" font-size="9">200</tspan><tspan dy="-3"> (km/s)</tspan></text>`;
+    s += `<text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle" font-size="12.5" fill="#4f5b70">Concentration c</text>`;
+    s += `<text x="${m.l + 8}" y="${sy(1) - 7}" font-size="12" fill="#7a8498">lowest c the fit allows</text>`;
+    const col = M.nfw.color;
+    pts.forEach((p) => {
+      s += p.pin
+        ? `<circle cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="4" fill="#fff" stroke="${col}" stroke-width="1.6"/>`
+        : `<circle cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="4" fill="${col}" fill-opacity="0.75" stroke="#fff" stroke-width="0.8"/>`;
+    });
+    const pinned = pts.filter((p) => atBound("nfw", "c", p.c) === "lower");
+    const inBand = pts.filter((p) => p.c >= 5 && p.c <= 15).length;
+    const el = $("#nfw-chart");
+    const legend = `<div class="legend-baryons">
+      <span><svg viewBox="0 0 26 10" aria-hidden="true"><rect width="26" height="10" fill="#1d4fb3" fill-opacity="0.14"/></svg>Cold dark matter expectation</span>
+      <span><svg viewBox="0 0 26 10" aria-hidden="true"><circle cx="13" cy="5" r="4" fill="${col}" fill-opacity="0.75"/></svg>NFW fit</span>
+      <span><svg viewBox="0 0 26 10" aria-hidden="true"><circle cx="13" cy="5" r="3.6" fill="#fff" stroke="${col}" stroke-width="1.6"/></svg>Stopped at a parameter bound</span></div>`;
+    el.innerHTML = legend + `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="NFW concentration against V200 for ${pts.length} galaxies; ${pinned.length} sit at the lowest allowed concentration of 1">${s}</svg>`;
+    $("#nfw-cap").innerHTML = `Only ${inBand} of ${pts.length} fits fall in the expected band. ` +
+      `<button type="button" class="linkbtn inline" id="pin-btn">${pinned.length} sit at c = 1</button>, the lowest value allowed, ` +
+      `spreading the halo as thinly as the model permits. It is still a cusp, only with the lowest central density NFW allows.`;
+    $("#pin-btn").addEventListener("click", () => { setExtra({ label: "NFW concentration at its lower bound", names: pinned.map((p) => p.g.name) }); goExplore(); });
+    bindScatter($("svg[role=img]", el), pts, (p) => `<b>${esc(p.g.name)}</b>
+      <div class="row"><span>V<sub>200</sub></span><span>${p.v.toFixed(0)} km/s</span></div>
+      <div class="row"><span>c</span><span>${p.c.toFixed(1)}${p.pin ? " (at bound)" : ""}</span></div>
+      <div class="row"><span>Best fit</span><span>${esc(M[p.g.best].label)}</span></div>`);
+  }
+
+  function bindScatter(svg, pts, html) {
+    const move = (e) => {
+      const p = nearest(pts, svgPoint(svg, e), 12);
+      svg._hover = p ? p.g.name : null;
+      svg.style.cursor = p ? "pointer" : "";
+      if (!p) return hideTip();
+      showTip(html(p) + `<div style="opacity:.7;margin-top:2px">click to open</div>`, e.clientX, e.clientY);
+    };
+    svg.addEventListener("pointermove", move);
+    svg.addEventListener("pointerdown", move);
+    svg.addEventListener("pointerleave", () => { svg._hover = null; hideTip(); });
+    svg.addEventListener("click", () => { if (svg._hover) { hideTip(); openGalaxy(svg._hover); } });
+  }
+
+  function einastoChart() {
+    const W = 520, H = 360, m = { l: 44, r: 14, t: 28, b: 46 };
+    const w = 0.1, nb = 20;
+    const bins = Array.from({ length: nb }, (_, i) => ({ a: i * w, b: (i + 1) * w, items: [] }));
+    G.forEach((g) => {
+      const a = g.fits.einasto.params.alpha; if (!isNum(a)) return;
+      bins[Math.min(nb - 1, Math.floor(a / w))].items.push(g.name);
+    });
+    const maxC = Math.max(...bins.map((b) => b.items.length));
+    const step = maxC > 30 ? 10 : 5, top = Math.ceil(maxC / step) * step;
+    const sx = (v) => m.l + (v / (nb * w)) * (W - m.l - m.r);
+    const sy = (c) => H - m.b - (c / top) * (H - m.t - m.b);
+    let s = "";
+    for (let c = 0; c <= top; c += step) {
+      s += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(c)}" y2="${sy(c)}" stroke="${c ? "#e8ecf1" : "#c2c9d4"}"/>`;
+      s += `<text x="${m.l - 8}" y="${sy(c) + 4}" text-anchor="end" font-size="12" fill="#7a8498">${c}</text>`;
+    }
+    bins.forEach((b, i) => {
+      const n = b.items.length, x = sx(b.a) + 1, bw = sx(b.b) - sx(b.a) - 2;
+      if (n) s += `<path d="M${x},${sy(0)} V${sy(n) + 3} q0,-3 3,-3 h${bw - 6} q3,0 3,3 V${sy(0)} Z" fill="${M.einasto.color}"/>`;
+      s += `<rect class="hit" data-i="${i}" x="${sx(b.a)}" y="${m.t}" width="${sx(b.b) - sx(b.a)}" height="${H - m.t - m.b}" fill="transparent"/>`;
+    });
+    [0, 0.5, 1, 1.5, 2].forEach((v) => { s += `<text x="${sx(v)}" y="${H - m.b + 18}" text-anchor="middle" font-size="12" fill="#7a8498">${v}</text>`; });
+    s += `<line x1="${sx(0.17)}" x2="${sx(0.17)}" y1="${m.t - 12}" y2="${sy(0)}" stroke="#1d4fb3" stroke-width="1.6" stroke-dasharray="4 3"/>`;
+    s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle" font-size="12.5" fill="#4f5b70">Fitted α (larger means a flatter centre), galaxies per bin</text>`;
+    const el = $("#ein-chart");
+    const near = G.filter((g) => Math.abs(g.fits.einasto.params.alpha - 0.17) <= 0.1).length;
+    const big = G.filter((g) => g.fits.einasto.params.alpha > 1).length;
+    el.innerHTML = `<div class="legend-baryons">
+      <span><svg viewBox="0 0 26 10" aria-hidden="true"><rect x="7" width="12" height="10" rx="2" fill="${M.einasto.color}"/></svg>Einasto fits per bin of α</span>
+      <span><svg viewBox="0 0 26 10" aria-hidden="true"><line x1="13" x2="13" y1="0" y2="10" stroke="#1d4fb3" stroke-width="1.6" stroke-dasharray="3 2"/></svg>α = 0.17, seen in simulations</span></div>` +
+      `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogram of fitted Einasto alpha: ${big} galaxies above 1, ${near} within 0.1 of the simulation value 0.17">${s}</svg>`;
+    const top2 = G.filter((g) => atBound("einasto", "alpha", g.fits.einasto.params.alpha) === "upper").length;
+    $("#ein-cap").innerHTML = `${near} galaxies land within 0.1 of the simulation value; ${big} push α above 1, ` +
+      `turning the profile into a core, and ${top2} stop at α = 2, the highest value allowed. Click a bar to list its galaxies.`;
+    const svg = $("svg[role=img]", el);
+    svg.addEventListener("pointermove", (e) => {
+      const t = e.target.closest(".hit"); if (!t) return hideTip();
+      const b = bins[+t.dataset.i], names = b.items;
+      const shown = names.slice(0, 8).join(", ") + (names.length > 8 ? `, and ${names.length - 8} more` : "");
+      svg.style.cursor = names.length ? "pointer" : "";
+      showTip(`<b>α ${b.a.toFixed(1)} to ${b.b.toFixed(1)}</b><br>${names.length} galax${names.length === 1 ? "y" : "ies"}${names.length ? `<br>${esc(shown)}<br><span class="hint">Click to list them</span>` : ""}`, e.clientX, e.clientY);
+    });
+    svg.addEventListener("pointerleave", hideTip);
+    svg.addEventListener("click", (e) => {
+      const t = e.target.closest(".hit"); if (!t) return;
+      const b = bins[+t.dataset.i]; if (!b.items.length) return;
+      hideTip();
+      setExtra({ label: `Einasto α ${b.a.toFixed(1)} to ${b.b.toFixed(1)}`, names: b.items });
+      goExplore();
+    });
   }
 
   // ------------------------------------------------------------------
@@ -327,7 +634,47 @@
     { key: "margin", label: "Margin", get: (g) => g.dbic_next, cell: (g) => (isNum(g.dbic_next) ? g.dbic_next.toFixed(1) : "–") },
     { key: "chi", label: "χ²ν", get: (g) => g.fits[g.best].chi2_red, cell: (g) => num(g.fits[g.best].chi2_red) },
   ];
-  const state = { sort: "name", dir: 1, selected: null, on: new Set(KEYS) };
+  const state = { sort: "name", dir: 1, selected: null, on: new Set(KEYS), extra: null, rows: G };
+  const TYPE_GROUPS = {
+    early: ["Early spirals (S0–Sb)", ["S0", "Sa", "Sab", "Sb"]],
+    late: ["Late spirals (Sbc–Sd)", ["Sbc", "Sc", "Scd", "Sd"]],
+    irr: ["Magellanic and irregular", ["Sdm", "Sm", "Im", "BCD"]],
+  };
+  const squash = (t) => t.toLowerCase().replace(/[\s_-]+/g, "");
+
+  // An extra filter set from the charts above (a histogram bar, a tally, a bound), shown as a chip.
+  function clearFilters() { $("#q").value = ""; $("#bestf").value = ""; $("#typef").value = ""; }
+
+  function setExtra(extra) {
+    if (extra) clearFilters();
+    state.extra = extra ? { label: extra.label, names: new Set(extra.names) } : null;
+    const el = $("#chips");
+    el.innerHTML = state.extra
+      ? `<span class="chip">${esc(state.extra.label)} <span class="n">${state.extra.names.size}</span>` +
+        `<button type="button" aria-label="Clear the filter: ${esc(state.extra.label)}">×</button></span>`
+      : "";
+    renderTable();
+  }
+
+  function goExplore() {
+    renderTable();
+    $("#explore").scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
+    const first = state.rows[0];
+    if (first && !state.rows.some((g) => g.name === state.selected)) openGalaxy(first.name, false);
+  }
+
+  function openGalaxy(name, scroll = true) {
+    history.replaceState(null, "", `#${name}`);
+    select(name, scroll);
+  }
+
+  let toastT;
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => { t.hidden = true; }, 1800);
+  }
 
   function tableHead() {
     $("#tbl thead").innerHTML = "<tr>" + cols.map((c) => {
@@ -338,9 +685,11 @@
   }
 
   function renderTable() {
-    const q = $("#q").value.trim().toLowerCase(), b = $("#bestf").value;
+    const q = squash($("#q").value.trim()), b = $("#bestf").value, t = $("#typef").value;
+    const types = t ? TYPE_GROUPS[t][1] : null;
     const col = cols.find((c) => c.key === state.sort);
-    const rows = G.filter((g) => (!q || g.name.toLowerCase().includes(q) || g.type.toLowerCase() === q) && (!b || g.best === b))
+    const rows = G.filter((g) => (!q || squash(g.name).includes(q) || g.type.toLowerCase() === q) && (!b || g.best === b) &&
+      (!types || types.includes(g.type)) && (!state.extra || state.extra.names.has(g.name)))
       .sort((x, y) => {
         const a = col.get(x), c = col.get(y);
         if (a == null) return 1;
@@ -350,14 +699,28 @@
     $("#tbl tbody").innerHTML = rows.map((g) =>
       `<tr tabindex="0" data-n="${esc(g.name)}" aria-selected="${g.name === state.selected}">` +
       cols.map((c) => `<td class="${c.l ? "l" : ""} ${c.cls || ""}">${c.cell(g)}</td>`).join("") + "</tr>").join("");
-    $("#count").textContent = rows.length === N ? `${N} galaxies` : `${rows.length} of ${N} galaxies`;
+    state.rows = rows;
+    $("#count").innerHTML = (rows.length === N ? `${N} galaxies` : `${rows.length} of ${N} galaxies`) +
+      (rows.length < N ? ` · <button type="button" class="linkbtn inline" id="reset">Show all</button>` : "");
+    if (!rows.length) $("#tbl tbody").innerHTML = `<tr class="empty"><td colspan="${cols.length}">No galaxies match these filters.</td></tr>`;
     tableHead();
   }
 
   function setupTable() {
     KEYS.forEach((k) => $("#bestf").insertAdjacentHTML("beforeend", `<option value="${k}">Best fit: ${esc(M[k].label)}</option>`));
+    Object.entries(TYPE_GROUPS).forEach(([k, [label, list]]) => {
+      const n = G.filter((g) => list.includes(g.type)).length;
+      $("#typef").insertAdjacentHTML("beforeend", `<option value="${k}">${label} (${n})</option>`);
+    });
     $("#q").addEventListener("input", renderTable);
     $("#bestf").addEventListener("change", renderTable);
+    $("#typef").addEventListener("change", renderTable);
+    $("#chips").addEventListener("click", (e) => { if (e.target.closest("button")) setExtra(null); });
+    $("#count").addEventListener("click", (e) => {
+      if (!e.target.closest("#reset")) return;
+      clearFilters();
+      setExtra(null);
+    });
     $("#tbl thead").addEventListener("click", (e) => {
       const btn = e.target.closest("button"); if (!btn) return;
       const k = btn.dataset.k;
@@ -366,7 +729,7 @@
       renderTable();
       $(`#tbl thead button[data-k="${k}"]`).focus();
     });
-    const pick = (tr) => { if (!tr) return; history.replaceState(null, "", `#${tr.dataset.n}`); select(tr.dataset.n, false); };
+    const pick = (tr) => { if (!tr || !tr.dataset.n) return; openGalaxy(tr.dataset.n, false); };
     $("#tbl tbody").addEventListener("click", (e) => pick(e.target.closest("tr")));
     $("#tbl tbody").addEventListener("keydown", (e) => {
       const tr = e.target.closest("tr"); if (!tr) return;
@@ -514,8 +877,9 @@
     const bestBic = g.fits[g.best].bic;
     const rows = KEYS.map((k) => [k, g.fits[k]]).sort((a, b) => a[1].bic - b[1].bic).map(([k, f]) => {
       const ps = M[k].params.map((p, i) => {
-        const err = f.param_err[p];
-        return `<span class="pv">${PARAM_NAMES[p] || esc(p)} = ${num(f.params[p])}${isNum(err) ? ` ± ${num(err)}` : ""} ${UNIT_NAMES[M[k].units[i]] ?? esc(M[k].units[i])}</span>`;
+        const err = f.param_err[p], b = atBound(k, p, f.params[p]);
+        const flag = b ? ` <span class="bound" title="The fit pushed this parameter to the ${b} edge of its allowed range, so it has no error bar">at ${b} bound</span>` : "";
+        return `<span class="pv">${PARAM_NAMES[p] || esc(p)} = ${num(f.params[p])}${isNum(err) ? ` ± ${num(err)}` : ""} ${UNIT_NAMES[M[k].units[i]] ?? esc(M[k].units[i])}${flag}</span>`;
       }).join("");
       const extra = k === "nfw" && f.derived && isNum(f.derived.M200_Msun)
         ? `<span class="pv">M<sub>200</sub> = ${num(f.derived.M200_Msun)} M<sub>☉</sub></span>` : "";
@@ -530,6 +894,12 @@
     state.selected = g.name;
     const fact = (dt, dd) => `<div><dt>${dt}</dt><dd>${dd}</dd></div>`;
     $("#detail").innerHTML = `
+      <div class="detail-nav">
+        <button type="button" class="navbtn" data-step="-1" aria-label="Previous galaxy in the list" title="Previous (←)">←</button>
+        <span class="pos" id="pos"></span>
+        <button type="button" class="navbtn" data-step="1" aria-label="Next galaxy in the list" title="Next (→)">→</button>
+        <button type="button" class="navbtn wide" data-step="random">Random galaxy</button>
+      </div>
       <div class="detail-head">
         <div>
           <h3>${esc(g.name)}</h3>
@@ -557,8 +927,20 @@
       <div class="chart" id="rc"></div>
       <div class="chart" id="res"></div>
       ${paramsTable(g)}
-      <p class="dl"><a href="plots/${encodeURIComponent(g.name)}.png" download>Download this figure as a PNG</a></p>`;
+      <div class="dl">
+        <button type="button" class="act" data-act="link">Copy link</button>
+        <button type="button" class="act" data-act="csv">Download data (CSV)</button>
+        <a class="act" href="plots/${encodeURIComponent(g.name)}.png" download>Download figure (PNG)</a>
+      </div>`;
     drawCharts(g);
+    $("#detail .detail-nav").addEventListener("click", (e) => {
+      const b = e.target.closest(".navbtn"); if (b) step(b.dataset.step);
+    });
+    $("#detail .dl").addEventListener("click", (e) => {
+      const b = e.target.closest("button.act"); if (!b) return;
+      if (b.dataset.act === "csv") downloadCSV(g);
+      else copyLink(g);
+    });
     $("#detail .toggles").addEventListener("click", (e) => {
       const b = e.target.closest(".toggle"); if (!b) return;
       const k = b.dataset.k;
@@ -568,7 +950,10 @@
     });
     const f = renderField($("#mini-field"), g);
     if (f) paintField(f);
+    bindFieldHover($("#mini-field"));
     renderTable();
+    updatePos();
+    if (rar) rar.highlight(g.name);
     const row = $(`#tbl tbody tr[data-n="${CSS.escape(g.name)}"]`);
     if (row) {
       // Scroll only the table box, never the page.
@@ -580,6 +965,78 @@
     if (scroll) $("#explore").scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
   }
 
+  function updatePos() {
+    const el = $("#pos"); if (!el) return;
+    const i = state.rows.findIndex((g) => g.name === state.selected);
+    el.textContent = i >= 0 ? `${i + 1} of ${state.rows.length}` : "not in the filtered list";
+  }
+
+  function step(dir) {
+    const rows = state.rows.length ? state.rows : G;
+    let next;
+    if (dir === "random") {
+      const pool = rows.length > 1 ? rows.filter((g) => g.name !== state.selected) : rows;
+      next = pool[Math.floor(Math.random() * pool.length)];
+    } else {
+      const i = rows.findIndex((g) => g.name === state.selected), d = +dir;
+      next = i < 0 ? rows[0] : rows[(i + d + rows.length) % rows.length];
+    }
+    if (next) openGalaxy(next.name, false);
+  }
+
+  function copyLink(g) {
+    const url = `${location.origin}${location.pathname}#${g.name}`;
+    const done = () => toast("Link copied");
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(done, () => prompt("Copy this link", url));
+    else prompt("Copy this link", url);
+  }
+
+  function downloadCSV(g) {
+    const o = g.obs, b = g.bar;
+    const head = ["r_kpc", "v_obs", "v_err", "v_gas", "v_disk", ...(g.has_bulge ? ["v_bulge"] : []), "v_baryons", ...KEYS.map((k) => `v_${k}`)];
+    const lines = [
+      `# ${g.name} (SPARC), type ${g.type}, distance ${g.distance} Mpc, inclination ${g.inclination} deg`,
+      `# Speeds in km/s. v_disk and v_bulge are scaled by the best-fit mass-to-light ratios (disk ${b.ups_disk}${g.has_bulge ? `, bulge ${b.ups_bul}` : ""}).`,
+      `# v_<model> is each halo model's total rotation curve at the measured radii. Best fit by BIC: ${g.best}.`,
+      head.join(","),
+    ];
+    o.r.forEach((r, i) => {
+      lines.push([r, o.v[i], o.e[i], b.gas[i], b.disk[i], ...(g.has_bulge ? [b.bul[i]] : []), b.total[i], ...KEYS.map((k) => g.at_obs[k][i])].join(","));
+    });
+    const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: `${g.name}_rotation_curve.csv` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // Left/right arrow keys step through the galaxy list, unless the user is typing or using a control.
+  addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const t = e.target instanceof Element ? e.target : null;
+    if (t && t.closest("input, select, textarea, [contenteditable], [role=slider], .tablewrap, .params-wrap")) return;
+    const ex = $("#explore").getBoundingClientRect();
+    if (ex.bottom <= 0 || ex.top >= innerHeight) return;
+    e.preventDefault();
+    step(e.key === "ArrowLeft" ? -1 : 1);
+  });
+
+  // Highlight the nav link for the section in view.
+  function scrollSpy() {
+    const links = [...document.querySelectorAll('.top nav a[href^="#"]')];
+    const map = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
+    const seen = new Map();
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => seen.set(en.target.id, en.isIntersecting));
+      let cur = null;
+      for (const id of map.keys()) if (seen.get(id)) { cur = id; break; }
+      links.forEach((a) => a.classList.toggle("on", a === map.get(cur)));
+      const nav = $(".top nav"), on = map.get(cur);
+      if (on && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2, behavior: reduced ? "auto" : "smooth" });
+    }, { rootMargin: "-40% 0px -55% 0px" });
+    map.forEach((_, id) => { const el = document.getElementById(id); if (el) io.observe(el); });
+  }
+
   // ------------------------------------------------------------------
   // Boot
   // ------------------------------------------------------------------
@@ -588,7 +1045,15 @@
   hero();
   shapes();
   cuspCore();
+  rarChart();
+  nfwChart();
+  einastoChart();
   setupTable();
+  scrollSpy();
+  const top = $(".top");
+  const stuck = () => top.classList.toggle("stuck", scrollY > 4);
+  addEventListener("scroll", stuck, { passive: true });
+  stuck();
   const initial = byName.has(hashName()) ? hashName() : "NGC3198";
   select(initial, byName.has(hashName()));
   addEventListener("hashchange", () => { if (byName.has(hashName())) select(hashName(), true); });
