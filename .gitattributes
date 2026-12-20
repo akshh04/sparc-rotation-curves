@@ -1,0 +1,2 @@
+# Keep the SPARC data files byte for byte as published
+data/** -text

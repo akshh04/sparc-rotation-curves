@@ -56,7 +56,6 @@ cosmological concentration–mass relation is imposed.
 
 ```bash
 pip install -r requirements.txt
-python -m sparcfit fetch                  # download SPARC data into ./data (~140 kB)
 python -m sparcfit fit NGC3198 --plot ngc3198.png
 python -m sparcfit batch                  # fit the sample, rebuild docs/ (~1-2 min)
 ```
@@ -143,12 +142,15 @@ sparcfit/
   cli.py      `python -m sparcfit ...`
 tests/        pytest suite
 docs/         generated results site (GitHub Pages)
+data/         the SPARC data files, unmodified
 ```
 
 ## Data and citation
 
-The SPARC data are **not** included in this repository. `python -m sparcfit fetch`
-downloads them from <https://astroweb.case.edu/SPARC/>. If you use them, cite:
+`data/` holds an unmodified copy of the SPARC galaxy table and rotation curves by F. Lelli,
+S. S. McGaugh and J. M. Schombert, from [doi:10.5281/zenodo.16284118](https://doi.org/10.5281/zenodo.16284118),
+shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `python -m sparcfit fetch --force`
+downloads them again from <https://astroweb.case.edu/SPARC/>. If you use them, cite:
 
 > Lelli, F., McGaugh, S. S., & Schombert, J. M. 2016, *AJ*, 152, 157,
 > "SPARC. I. Mass Models for 175 Disk Galaxies with Spitzer Photometry and Accurate Rotation Curves"
@@ -160,4 +162,4 @@ Mass-to-light prior: Li, Lelli, McGaugh & Schombert 2020 (ApJS 247, 31).
 
 ## License
 
-Code: MIT (see `LICENSE`). The SPARC data remain the property of their authors.
+Code: MIT (see `LICENSE`). The SPARC data in `data/` are the work of their authors, under CC BY 4.0.
